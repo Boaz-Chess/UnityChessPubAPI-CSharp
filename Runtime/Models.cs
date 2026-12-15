@@ -32,9 +32,20 @@ namespace ChessPubApi
         [Preserve, JsonProperty("last_online")] public long? LastOnline { get; private set; }
         /// <summary>Number of followers reported by the profile.</summary>
         [Preserve, JsonProperty("followers")] public int? Followers { get; private set; }
+        /// <summary>FIDE value returned by the profile endpoint, if present.</summary>
+        /// <remarks>
+        /// This field can be absent even when the stats endpoint supplies
+        /// <see cref="PlayerStats.Fide"/>. The client keeps the responses independent.
+        /// </remarks>
+        [Preserve, JsonProperty("fide")] public int? Fide { get; private set; }
     }
 
-    /// <summary>Rating categories for a player. An unplayed category can be absent.</summary>
+    /// <summary>Published ratings, game records and puzzle statistics for one player.</summary>
+    /// <remarks>
+    /// Categories are independent. A player can have puzzle results without rated
+    /// games. Omitted fields and explicit JSON nulls stay null, including in a
+    /// partially populated category. Numeric zeroes are preserved as reported.
+    /// </remarks>
     [Preserve]
     public sealed class PlayerStats
     {
@@ -48,6 +59,61 @@ namespace ChessPubApi
         [Preserve, JsonProperty("chess_daily")] public RatingStats Daily { get; private set; }
         /// <summary>Correspondence chess statistics under Chess960 rules.</summary>
         [Preserve, JsonProperty("chess960_daily")] public RatingStats Daily960 { get; private set; }
+
+        /// <summary>Raw FIDE rating field reported by Chess.com, separate from its online ratings.</summary>
+        /// <remarks>
+        /// A missing value is null. Chess.com can also return zero. Check for a
+        /// positive value before displaying an established FIDE rating.
+        /// </remarks>
+        [Preserve, JsonProperty("fide")] public int? Fide { get; private set; }
+
+        /// <summary>Published high and low puzzle ratings, if the tactics category is present.</summary>
+        [Preserve, JsonProperty("tactics")] public TacticsStats Tactics { get; private set; }
+
+        /// <summary>Daily and best Puzzle Rush results, if the category is present.</summary>
+        /// <remarks>An empty object has no results. It does not imply a score of zero.</remarks>
+        [Preserve, JsonProperty("puzzle_rush")] public PuzzleRushStats PuzzleRush { get; private set; }
+    }
+
+    /// <summary>Rating extremes from the player's tactics history.</summary>
+    /// <remarks>
+    /// Each entry carries a rating and an optional Unix timestamp. The two entries
+    /// can be identical. Neither establishes the player's current puzzle rating.
+    /// </remarks>
+    [Preserve]
+    public sealed class TacticsStats
+    {
+        /// <summary>Highest puzzle rating and when it was recorded, if supplied.</summary>
+        [Preserve, JsonProperty("highest")] public RatingEntry Highest { get; private set; }
+
+        /// <summary>Lowest puzzle rating and when it was recorded, if supplied.</summary>
+        [Preserve, JsonProperty("lowest")] public RatingEntry Lowest { get; private set; }
+    }
+
+    /// <summary>Independent Puzzle Rush results published by the stats endpoint.</summary>
+    [Preserve]
+    public sealed class PuzzleRushStats
+    {
+        /// <summary>Result for the service's daily period. May be absent even when a best score exists.</summary>
+        [Preserve, JsonProperty("daily")] public PuzzleRushResult Daily { get; private set; }
+
+        /// <summary>Best result reported for this player. No result is inferred from the daily score.</summary>
+        [Preserve, JsonProperty("best")] public PuzzleRushResult Best { get; private set; }
+    }
+
+    /// <summary>Counts attached to a single daily or best Puzzle Rush result.</summary>
+    /// <remarks>
+    /// The service can omit either count. For example, an absent attempt count
+    /// must not be treated as zero when calculating a success rate.
+    /// </remarks>
+    [Preserve]
+    public sealed class PuzzleRushResult
+    {
+        /// <summary>Number of puzzles attempted for this result, when reported.</summary>
+        [Preserve, JsonProperty("total_attempts")] public int? TotalAttempts { get; private set; }
+
+        /// <summary>Score for this result. A reported zero is distinct from a missing score.</summary>
+        [Preserve, JsonProperty("score")] public int? Score { get; private set; }
     }
 
     /// <summary>Rating history and results for a single ruleset and time control.</summary>
@@ -68,7 +134,7 @@ namespace ChessPubApi
     {
         /// <summary>Rating points. Null means the source omitted the rating.</summary>
         [Preserve, JsonProperty("rating")] public int? Rating { get; private set; }
-        /// <summary>Time of the rated game in Unix seconds.</summary>
+        /// <summary>Time the rating was recorded, in Unix seconds. Can be absent for games or tactics.</summary>
         [Preserve, JsonProperty("date")] public long? Date { get; private set; }
         /// <summary>Game URL supplied for some best-rating entries.</summary>
         [Preserve, JsonProperty("game")] public string Game { get; private set; }

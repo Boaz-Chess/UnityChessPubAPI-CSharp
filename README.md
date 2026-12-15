@@ -11,7 +11,7 @@ Read public games, ratings, club rosters, tournaments, team matches, country lis
 In Unity 6, open **Window → Package Manager** and select **+ → Install package from Git URL**. Paste this versioned URL.
 
 ```text
-https://github.com/Boaz-Chess/UnityChessPubAPI-CSharp.git#v0.2.0
+https://github.com/Boaz-Chess/UnityChessPubAPI-CSharp.git#v0.2.1
 ```
 
 Unity resolves the web request module and its Newtonsoft JSON package automatically. If your scripts have an assembly definition, add a reference to `ChessPubApi`.
@@ -51,6 +51,26 @@ public sealed class GameArchive
 ```
 
 Call from Unity's main thread. Pass a MonoBehaviour's `destroyCancellationToken` to stop a pending lookup when its owner is destroyed. All methods accept an optional final `CancellationToken`.
+
+### FIDE and puzzle statistics
+
+One call to `GetStatsAsync` returns the available game ratings, FIDE value, tactics records and Puzzle Rush results. Each category can appear independently.
+
+```csharp
+var stats = await client.GetStatsAsync(username, token);
+int? fide = stats.Fide;
+int? highest = stats.Tactics?.Highest?.Rating;
+long? highestAt = stats.Tactics?.Highest?.Date;
+int? lowest = stats.Tactics?.Lowest?.Rating;
+var daily = stats.PuzzleRush?.Daily;
+var best = stats.PuzzleRush?.Best;
+int? bestScore = best?.Score;
+int? attempts = best?.TotalAttempts;
+```
+
+- `Fide` preserves the integer reported by Chess.com, including zero. Only present a positive value as an established rating. `GetProfileAsync` also exposes its own optional `Fide` field.
+- Tactics entries contain a rating and a date in Unix seconds when available. High and low records can match. Neither should be used as a current rating.
+- A missing `puzzle_rush` field yields a null `PuzzleRush`. An empty object yields a result with null `Daily` and `Best` entries. A published score of zero is a real numeric value.
 
 ## Postman coverage
 
@@ -138,3 +158,5 @@ The [MIT license](LICENSE.md) covers this code. Follow [Chess.com's API and bran
 Install the Unity Test Framework in a Unity 6 test project. Add `"testables": ["com.boazchess.chess-pub-api"]` alongside `dependencies` in the project's `Packages/manifest.json`. Open **Window → General → Test Runner → EditMode** and run `ChessPubApi.Tests`. Tests use synthetic responses and make no network requests.
 
 [Endpoint tests](Tests/Editor/CommunityEndpointTests.cs) check the request paths and response models. [Validation tests](Tests/Editor/CommunityValidationTests.cs) cover input handling, invalid payloads, cancellation and cache isolation. The examples above make live requests only when you run them yourself.
+
+[Player statistics tests](Tests/Editor/PlayerStatsTests.cs) cover populated, empty, partial and malformed responses, including FIDE values, tactics timestamps and Puzzle Rush scores.

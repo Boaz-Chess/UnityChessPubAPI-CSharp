@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1
+
+- Exposed FIDE values on player profiles and stats, plus tactics highs and lows and daily and best Puzzle Rush results on stats.
+- Preserved numeric zeroes, empty result objects and missing fields separately. Added usage examples and offline tests.
+
 ## 0.2.0
 
 - Added fifteen read-only methods covering the remaining production requests in the Chess.com Postman collection.

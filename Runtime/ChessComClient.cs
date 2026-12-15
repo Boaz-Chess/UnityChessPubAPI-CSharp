@@ -55,10 +55,10 @@ namespace ChessPubApi
         public Task<PlayerProfile> GetProfileAsync(string username, CancellationToken token = default) =>
             ReadAsync(Player(username), Decode<PlayerProfile>, token);
 
-        /// <summary>Fetches available ratings and game records by time control.</summary>
+        /// <summary>Fetches online ratings, game records, FIDE, tactics and Puzzle Rush in one request.</summary>
         /// <param name="username">Public username. Leading and trailing whitespace and case are ignored.</param>
         /// <param name="token">Cancels a queued or active request.</param>
-        /// <returns>Statistics with null entries for categories the player has not played.</returns>
+        /// <returns>Published statistics. Check each category and its optional entries before reading a value.</returns>
         public Task<PlayerStats> GetStatsAsync(string username, CancellationToken token = default) =>
             ReadAsync(Player(username) + "/stats", Decode<PlayerStats>, token);
 

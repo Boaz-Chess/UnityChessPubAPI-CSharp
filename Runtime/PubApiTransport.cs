@@ -60,7 +60,7 @@ namespace ChessPubApi
             // In native players and the Editor, identify the library and send validators.
 #if !UNITY_WEBGL || UNITY_EDITOR
             request.SetRequestHeader("User-Agent",
-                "UnityChessPubAPI-CSharp/0.2.0 (+https://github.com/Boaz-Chess/UnityChessPubAPI-CSharp)");
+                "UnityChessPubAPI-CSharp/0.2.1 (+https://github.com/Boaz-Chess/UnityChessPubAPI-CSharp)");
             // Echo the server's exact values, including weak ETags and the original
             // Last-Modified spelling. Reformatting the server's timestamp can lose data.
             if (!string.IsNullOrEmpty(cached?.ETag))
