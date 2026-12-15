@@ -1,0 +1,6 @@
+{
+    "name": "ChessPubApi.Editor",
+    "rootNamespace": "ChessPubApi.Editor",
+    "references": ["ChessPubApi"],
+    "includePlatforms": ["Editor"]
+}

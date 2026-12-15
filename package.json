@@ -1,0 +1,34 @@
+{
+  "name": "com.boazchess.chess-pub-api",
+  "version": "0.1.0",
+  "displayName": "Chess PubAPI for Unity",
+  "description": "An independent C# client for public Chess.com profiles, ratings, game archives and puzzles. Includes a player explorer for the Unity Editor. Not affiliated with Chess.com.",
+  "unity": "6000.0",
+  "license": "MIT",
+  "author": {
+    "name": "Boaz Chess",
+    "url": "https://github.com/Boaz-Chess"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Boaz-Chess/UnityChessPubAPI-CSharp.git"
+  },
+  "dependencies": {
+    "com.unity.modules.imgui": "1.0.0",
+    "com.unity.modules.unitywebrequest": "1.0.0",
+    "com.unity.nuget.newtonsoft-json": "3.2.2"
+  },
+  "keywords": [
+    "chess",
+    "pgn",
+    "fen",
+    "pubapi"
+  ],
+  "samples": [
+    {
+      "displayName": "Player Ratings",
+      "description": "Look up public ratings from a MonoBehaviour at runtime.",
+      "path": "Samples~/PlayerRatings"
+    }
+  ]
+}
