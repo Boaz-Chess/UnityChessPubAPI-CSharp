@@ -1,8 +1,8 @@
 {
   "name": "com.boazchess.chess-pub-api",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "displayName": "Chess PubAPI for Unity",
-  "description": "An independent C# client for public Chess.com profiles, ratings, game archives and puzzles. Includes a player explorer for the Unity Editor. Not affiliated with Chess.com.",
+  "description": "An independent Unity C# client for public Chess.com profiles, ratings, games, clubs, tournaments, team matches, countries and puzzles. Includes a player explorer for the Unity Editor. Not affiliated with Chess.com.",
   "unity": "6000.0",
   "license": "MIT",
   "author": {

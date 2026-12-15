@@ -2,7 +2,7 @@
 
 ## Chess PubAPI for Unity
 
-Look up a player's public ratings, browse finished games and copy a PGN or final FEN from the Unity Editor. The same C# client works in game scripts. No API key, password or server is needed.
+Read public games, ratings, club rosters, tournaments, team matches, country lists and puzzles from Unity scripts. The included Player Explorer lets you browse completed games and copy a PGN or final FEN from the Editor. No API key, password or server is needed.
 
 **This is an independent project by Boaz Chess. It is not affiliated with or endorsed by Chess.com.**
 
@@ -11,7 +11,7 @@ Look up a player's public ratings, browse finished games and copy a PGN or final
 In Unity 6, open **Window → Package Manager** and select **+ → Install package from Git URL**. Paste this versioned URL.
 
 ```text
-https://github.com/Boaz-Chess/UnityChessPubAPI-CSharp.git#v0.1.1
+https://github.com/Boaz-Chess/UnityChessPubAPI-CSharp.git#v0.2.0
 ```
 
 Unity resolves the web request module and its Newtonsoft JSON package automatically. If your scripts have an assembly definition, add a reference to `ChessPubApi`.
@@ -52,14 +52,53 @@ public sealed class GameArchive
 
 Call from Unity's main thread. Pass a MonoBehaviour's `destroyCancellationToken` to stop a pending lookup when its owner is destroyed. All methods accept an optional final `CancellationToken`.
 
-| Method | Result |
-| --- | --- |
-| `GetProfileAsync(username)` | Public username, profile URL, title and other profile fields |
-| `GetStatsAsync(username)` | Rapid, blitz, bullet, daily and daily Chess960 ratings and records |
-| `GetArchivesAsync(username)` | Available months in API order, oldest first |
-| `GetGamesAsync(username, year, month)` | Completed games, players, results, time controls, rules, PGN and final FEN |
-| `GetPgnAsync(username, year, month)` | Multi-game PGN text for the month |
-| `GetDailyPuzzleAsync()` and `GetRandomPuzzleAsync()` | Puzzle title, source URL, FEN and PGN |
+## Postman coverage
+
+The runtime covers all 21 requests to `https://api.chess.com/pub/` in [Chess.com's Postman collection](https://www.chess.com/postman/collection-dev.json). The collection's point-system example targets a development server and is excluded. The client also supports the [documented random puzzle](https://www.chess.com/news/view/published-data-api) outside that collection.
+
+Each row gives a GET path relative to the public API root and the value returned after `await`. The client never follows links in a response automatically.
+
+| Public path | Client method | Result |
+| --- | --- | --- |
+| `player/{user}` | `GetProfileAsync(username)` | `PlayerProfile` |
+| `player/{user}/stats` | `GetStatsAsync(username)` | `PlayerStats` |
+| `player/{user}/games` | `GetDailyGamesAsync(username)` | `GameDetails[]` |
+| `player/{user}/games/to-move` | `GetGamesToMoveAsync(username)` | `DailyGameAction[]` |
+| `player/{user}/games/archives` | `GetArchivesAsync(username)` | `ArchiveMonth[]` |
+| `player/{user}/games/{year}/{month}` | `GetGamesAsync(username, year, month)` | `ArchivedGame[]` |
+| `player/{user}/games/{year}/{month}/pgn` | `GetPgnAsync(username, year, month)` | Multi-game PGN text |
+| `player/{user}/clubs` | `GetPlayerClubsAsync(username)` | `ClubMembership[]` |
+| `player/{user}/tournaments` | `GetPlayerTournamentsAsync(username)` | `PlayerTournaments` |
+| `titled/{title}` | `GetTitledPlayersAsync(title)` | Username strings |
+| `club/{club}` | `GetClubAsync(clubSlug)` | `ClubProfile` |
+| `club/{club}/members` | `GetClubMembersAsync(clubSlug)` | `ClubMembers` |
+| `tournament/{event}` | `GetTournamentAsync(tournamentSlug)` | `TournamentInfo` |
+| `tournament/{event}/{round}` | `GetTournamentRoundAsync(tournamentSlug, round)` | `TournamentRound` |
+| `tournament/{event}/{round}/{group}` | `GetTournamentGroupAsync(tournamentSlug, round, group)` | `TournamentGroup` |
+| `match/{id}` | `GetTeamMatchAsync(matchId)` | `TeamMatch` |
+| `match/{id}/{board}` | `GetTeamMatchBoardAsync(matchId, board)` | `TeamMatchBoard` |
+| `country/{code}` | `GetCountryAsync(countryCode)` | `CountryProfile` |
+| `country/{code}/players` | `GetCountryPlayersAsync(countryCode)` | `CountryPlayers` with any coverage note |
+| `country/{code}/clubs` | `GetCountryClubsAsync(countryCode)` | Club URL strings |
+| `puzzle` | `GetDailyPuzzleAsync()` | `Puzzle` |
+| `puzzle/random` | `GetRandomPuzzleAsync()` | `Puzzle` |
+
+### Example lookups
+
+Pass short identifiers for clubs and tournaments. Keep leading hyphens in event names. Rounds, groups and boards start at 1. These calls can run inside an async method with a cancellation token.
+
+```csharp
+var client = new ChessComClient();
+var members = await client.GetClubMembersAsync("pro-chess-league-late-qualifier", token);
+var group = await client.GetTournamentGroupAsync("-33rd-chesscom-quick-knockouts-1401-1600", 1, 1, token);
+var board = await client.GetTeamMatchBoardAsync(53, 1, token);
+var germany = await client.GetCountryPlayersAsync("DE", token);
+```
+
+- For Daily games, `GameDetails.White` and `Black` accept the service's profile links and scored player objects. Active games can lack ratings, results and an end time.
+- `GetGamesToMoveAsync` can include draw offers on the other player's turn. A zero deadline does not necessarily mean a game has expired.
+- Club activity groups can lag behind visits. Country lists can be incomplete. Check `CountryPlayers.Comment` when presenting results.
+- Use `TeamMatchBoard.BoardScores` by username. A player may play both colors on the same board, and scores can include half-points.
 
 Some fields are optional. For example, `stats.Blitz?.Last?.Rating` is null when the player has no published blitz rating. Timestamps use Unix seconds. The client leaves PGN interpretation and move legality to the consuming app.
 
@@ -97,3 +136,5 @@ The [MIT license](LICENSE.md) covers this code. Follow [Chess.com's API and bran
 ## Run the offline tests
 
 Install the Unity Test Framework in a Unity 6 test project. Add `"testables": ["com.boazchess.chess-pub-api"]` alongside `dependencies` in the project's `Packages/manifest.json`. Open **Window → General → Test Runner → EditMode** and run `ChessPubApi.Tests`. Tests use synthetic responses and make no network requests.
+
+[Endpoint tests](Tests/Editor/CommunityEndpointTests.cs) check the request paths and response models. [Validation tests](Tests/Editor/CommunityValidationTests.cs) cover input handling, invalid payloads, cancellation and cache isolation. The examples above make live requests only when you run them yourself.

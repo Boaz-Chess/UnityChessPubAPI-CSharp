@@ -148,16 +148,34 @@ namespace ChessPubApi
         [Preserve, JsonProperty("initial_setup")] public string InitialSetup { get; private set; }
     }
 
-    /// <summary>One side of a completed game. Compare its username with the requested player to identify their color.</summary>
+    /// <summary>One side of a game. Active games may supply only a public profile URL.</summary>
     [Preserve]
     public sealed class GamePlayer
     {
-        /// <summary>Username printed in the archived game.</summary>
+        /// <summary>Published username or the final path segment when only a profile URL was supplied.</summary>
         [Preserve, JsonProperty("username")] public string Username { get; private set; }
+        /// <summary>Public player resource. Reading the game does not fetch this URL.</summary>
+        [Preserve, JsonProperty("@id")] public string ProfileUrl { get; private set; }
+        /// <summary>Stable player identifier when the game includes a UUID.</summary>
+        [Preserve, JsonProperty("uuid")] public string Uuid { get; private set; }
+        /// <summary>Club URL when the game is played on behalf of a team.</summary>
+        [Preserve, JsonProperty("team")] public string TeamUrl { get; private set; }
         /// <summary>Player's rating reported for this game, if available.</summary>
         [Preserve, JsonProperty("rating")] public int? Rating { get; private set; }
         /// <summary>Result from this side's perspective, such as win, resigned or stalemate.</summary>
         [Preserve, JsonProperty("result")] public string Result { get; private set; }
+
+        // Preserve the original profile reference and extract a name for display.
+        // Treat links as response data only. The client never follows them automatically.
+        internal static GamePlayer FromProfile(string value)
+        {
+            if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) ||
+                (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp) ||
+                uri.Segments.Length < 2)
+                throw new JsonSerializationException("Expected a player profile URL.");
+            var segments = uri.Segments;
+            return new GamePlayer { ProfileUrl = value, Username = segments[segments.Length - 1].TrimEnd('/') };
+        }
     }
 
     /// <summary>Published puzzle data. Display a visible Chess.com credit linked to the puzzle when sharing it.</summary>

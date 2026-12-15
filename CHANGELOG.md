@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0
+
+- Added fifteen read-only methods covering the remaining production requests in the Chess.com Postman collection.
+- Added typed Daily games and action lists, player memberships, title lists, clubs, tournaments, team matches and country data.
+- Added XML documentation and offline tests for routing, response fields, validation, cancellation and cache isolation.
+
 ## 0.1.1
 
 - Honor cache freshness, CDN age and conditional responses. Bound retained data across all cached endpoints.

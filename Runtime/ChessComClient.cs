@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -10,16 +11,16 @@ using Newtonsoft.Json;
 
 namespace ChessPubApi
 {
-    /// <summary>Reads public Chess.com profiles, ratings, completed games and puzzles from Unity.</summary>
+    /// <summary>Reads public Chess.com games, profiles, clubs, competitions, countries and puzzles from Unity.</summary>
     /// <remarks>
     /// Start calls on Unity's main thread. Await each task so Unity can process network events.
     /// Reuse the client for local cache hits and conditional requests. All instances share
     /// one request slot and rate-limit cooldown. No request authenticates a user or submits a move.
     /// </remarks>
-    /// <exception cref="ArgumentException">The username or archive date is invalid.</exception>
+    /// <exception cref="ArgumentException">An endpoint parameter is invalid.</exception>
     /// <exception cref="OperationCanceledException">The caller cancelled before the result was returned.</exception>
     /// <exception cref="PubApiException">The request failed, was rate limited or returned unexpected data.</exception>
-    public sealed class ChessComClient
+    public sealed partial class ChessComClient
     {
         const string Root = "https://api.chess.com/pub/";
         // Chess.com advises serial access. Separate scenes and Editor windows may each
@@ -189,6 +190,13 @@ namespace ChessPubApi
 
                 cache.Store(path, response, sent, received);
                 return result;
+            }
+            // On some Unity runtimes Newtonsoft invokes OnDeserialized via reflection.
+            // Unwrap only validation failures, leaving unrelated exceptions untouched.
+            // Callers receive the same error type for a null list item as for bad JSON.
+            catch (TargetInvocationException error) when (error.InnerException is JsonException cause)
+            {
+                throw new PubApiException("Unexpected JSON from the Chess.com PubAPI.", 200, inner: cause);
             }
             catch (JsonException error)
             {
