@@ -36,28 +36,46 @@ namespace ChessPubApi
         internal string ETag;
         internal string LastModified;
         internal string RetryAfter;
-        internal bool NoStore;
+        internal string CacheControl;
+        internal string Age;
+        internal string Date;
+        internal bool HasValidator => !string.IsNullOrEmpty(ETag) || !string.IsNullOrEmpty(LastModified);
     }
 
     internal static class PubApiTransport
     {
-        // One HTTP attempt. The client owns queueing, cache policy and JSON decoding.
-        // The caller builds every URL from the fixed PubAPI root and validated segments.
-        internal static async Task<Response> GetAsync(string url, Response cached, CancellationToken token)
+        // Construct the request separately so tests can inspect the outgoing headers
+        // without opening a connection. The caller owns the request and its handlers.
+        internal static UnityWebRequest CreateRequest(string url, Response cached)
         {
-            using var request = UnityWebRequest.Get(url);
+            var request = UnityWebRequest.Get(url);
             request.timeout = 20;
+            // Follow permanent redirects (including renamed players) without allowing
+            // an endless loop. Unity reports the final HTTP response to GetAsync.
             request.redirectLimit = 3;
+            // Unity advertises the compression formats it can decode, including gzip
+            // on supported targets. Overriding Accept-Encoding can break decoding.
+            // Leave HTTP version negotiation enabled for HTTP/2 and HTTP/1.1 fallback.
             // Browsers own the User-Agent and manage cross-origin cache headers.
             // In native players and the Editor, identify the library and send validators.
 #if !UNITY_WEBGL || UNITY_EDITOR
             request.SetRequestHeader("User-Agent",
-                "UnityChessPubAPI-CSharp/0.1.0 (+https://github.com/Boaz-Chess/UnityChessPubAPI-CSharp)");
+                "UnityChessPubAPI-CSharp/0.1.1 (+https://github.com/Boaz-Chess/UnityChessPubAPI-CSharp)");
+            // Echo the server's exact values, including weak ETags and the original
+            // Last-Modified spelling. Reformatting the server's timestamp can lose data.
             if (!string.IsNullOrEmpty(cached?.ETag))
                 request.SetRequestHeader("If-None-Match", cached.ETag);
             if (!string.IsNullOrEmpty(cached?.LastModified))
                 request.SetRequestHeader("If-Modified-Since", cached.LastModified);
 #endif
+            return request;
+        }
+
+        // One HTTP attempt. The client owns queueing, cache policy and JSON decoding.
+        // The caller builds every URL from the fixed PubAPI root and validated segments.
+        internal static async Task<Response> GetAsync(string url, Response cached, CancellationToken token)
+        {
+            using var request = CreateRequest(url, cached);
             token.ThrowIfCancellationRequested();
             // Abort the in-flight download as well as cancelling the managed task.
             // Dispose the registration before the request so a later cancellation cannot
@@ -81,8 +99,9 @@ namespace ChessPubApi
                 ETag = request.GetResponseHeader("ETag"),
                 LastModified = request.GetResponseHeader("Last-Modified"),
                 RetryAfter = request.GetResponseHeader("Retry-After"),
-                NoStore = request.GetResponseHeader("Cache-Control")?.IndexOf(
-                    "no-store", StringComparison.OrdinalIgnoreCase) >= 0
+                CacheControl = request.GetResponseHeader("Cache-Control"),
+                Age = request.GetResponseHeader("Age"),
+                Date = request.GetResponseHeader("Date")
             };
         }
 

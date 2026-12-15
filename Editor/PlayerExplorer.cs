@@ -190,8 +190,10 @@ namespace ChessPubApi.Editor
                 failed = true;
                 status = error switch
                 {
-                    PubApiException e when e.StatusCode == 404 || e.StatusCode == 410 =>
+                    PubApiException e when e.StatusCode == 404 =>
                         "Player or archive unavailable. Check the username and try again.",
+                    PubApiException e when e.StatusCode == 410 =>
+                        "This player or archive is permanently unavailable.",
                     PubApiException e when e.StatusCode == 429 =>
                         $"Rate limit reached. Try again in {Math.Ceiling(e.RetryAfter?.TotalSeconds ?? 60)} seconds.",
                     _ => error.Message

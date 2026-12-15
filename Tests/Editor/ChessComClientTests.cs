@@ -187,7 +187,7 @@ namespace ChessPubApi.Tests
             var api = new ChessComClient((url, cached, token) =>
             {
                 Assert.That(cached, Is.Null);
-                return Task.FromResult(new Response { Status = 200, Body = Profile, ETag = "v1", NoStore = true });
+                return Task.FromResult(new Response { Status = 200, Body = Profile, ETag = "v1", CacheControl = "public, no-store, max-age=120" });
             });
             await api.GetProfileAsync("example");
             await api.GetProfileAsync("example");

@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
@@ -14,8 +13,8 @@ namespace ChessPubApi
     /// <summary>Reads public Chess.com profiles, ratings, completed games and puzzles from Unity.</summary>
     /// <remarks>
     /// Start calls on Unity's main thread. Await each task so Unity can process network events.
-    /// Reuse the client to revalidate cached responses and observe a rate-limit cooldown.
-    /// All instances share one request slot. No request authenticates a user or submits a move.
+    /// Reuse the client for local cache hits and conditional requests. All instances share
+    /// one request slot and rate-limit cooldown. No request authenticates a user or submits a move.
     /// </remarks>
     /// <exception cref="ArgumentException">The username or archive date is invalid.</exception>
     /// <exception cref="OperationCanceledException">The caller cancelled before the result was returned.</exception>
@@ -26,18 +25,26 @@ namespace ChessPubApi
         // Chess.com advises serial access. Separate scenes and Editor windows may each
         // own a client, so the slot is shared even though each client's cache is private.
         static readonly SemaphoreSlim Gate = new SemaphoreSlim(1, 1);
-        readonly Dictionary<string, Response> cache = new Dictionary<string, Response>();
+        // Rate limits can apply to the whole application, including other windows.
+        // Only the code holding Gate reads or changes the shared deadline.
+        internal sealed class Cooldown { internal DateTimeOffset Until; }
+        static readonly Cooldown ServiceCooldown = new Cooldown();
+        readonly Cooldown cooldown;
+        readonly ResponseCache cache = new ResponseCache();
+        readonly Func<DateTimeOffset> utcNow;
         readonly Func<string, Response, CancellationToken, Task<Response>> fetch;
-        DateTimeOffset retryAt;
 
         /// <summary>Creates a client using UnityWebRequest. Construction does not contact Chess.com.</summary>
-        public ChessComClient() : this(PubApiTransport.GetAsync) { }
+        public ChessComClient() : this(PubApiTransport.GetAsync, cooldown: ServiceCooldown) { }
 
         // Tests substitute a transport here. They exercise the same paths, parser, cache
         // and error handling as a real request without depending on a live player account.
-        internal ChessComClient(Func<string, Response, CancellationToken, Task<Response>> fetch)
+        internal ChessComClient(Func<string, Response, CancellationToken, Task<Response>> fetch,
+            Func<DateTimeOffset> utcNow = null, Cooldown cooldown = null)
         {
             this.fetch = fetch;
+            this.utcNow = utcNow ?? (() => DateTimeOffset.UtcNow);
+            this.cooldown = cooldown ?? new Cooldown();
         }
 
         /// <summary>Fetches the public profile associated with a username.</summary>
@@ -140,29 +147,38 @@ namespace ChessPubApi
             try
             {
                 token.ThrowIfCancellationRequested();
-                // Check inside the gate so a 429 from the preceding request also stops
-                // requests that were already queued. The caller decides when to try again.
-                var now = DateTimeOffset.UtcNow;
-                if (retryAt > now)
-                    throw new PubApiException("Chess.com requested a pause.", 429, retryAt - now);
+                // Fresh reads are local and can still succeed during a 429 cooldown.
+                // Decode each time so a caller cannot change a later caller's array.
+                var sent = utcNow();
+                var cached = cache.Find(path, sent, out bool fresh);
+                if (fresh) return parse(cached.Body);
+                if (cooldown.Until > sent)
+                    throw new PubApiException("Chess.com requested a pause.", 429, cooldown.Until - sent);
 
-                cache.TryGetValue(path, out var cached);
+                // A body cached only by max-age cannot validate a later 304.
+                if (cached != null && !cached.HasValidator) cached = null;
                 var response = await fetch(Root + path, cached, token);
+                var received = utcNow();
                 token.ThrowIfCancellationRequested();
-                // A 304 has no body. Reuse the validated text, keep any new validators
-                // and deserialize afresh so callers never share mutable arrays.
+                // A 304 has no representation of its own. Carry forward any missing
+                // validators and cache directives, but use the new response's Age and Date.
                 if (response.Status == 304 && cached != null)
                 {
                     response.Status = 200;
                     response.Body = cached.Body;
                     response.ETag ??= cached.ETag;
                     response.LastModified ??= cached.LastModified;
+                    response.CacheControl ??= cached.CacheControl;
                 }
                 if (response.Status != 200)
                 {
-                    var delay = PubApiTransport.ParseRetryAfter(response.RetryAfter, DateTimeOffset.UtcNow);
+                    if (response.Status == 404 || response.Status == 410) cache.Remove(path);
+                    var delay = PubApiTransport.ParseRetryAfter(response.RetryAfter, received);
                     if (response.Status == 429)
-                        retryAt = DateTimeOffset.UtcNow + (delay ?? TimeSpan.FromMinutes(1));
+                    {
+                        delay ??= TimeSpan.FromMinutes(1);
+                        cooldown.Until = received + delay.Value;
+                    }
                     throw new PubApiException($"Chess.com returned HTTP {response.Status}.", response.Status, delay);
                 }
 
@@ -171,15 +187,7 @@ namespace ChessPubApi
                 // must never become the body used by subsequent conditional requests.
                 T result = parse(response.Body);
 
-                // Avoid retaining large game archives or unbounded player histories.
-                if (response.NoStore || response.Body.Length > 128 * 1024 ||
-                    (string.IsNullOrEmpty(response.ETag) && string.IsNullOrEmpty(response.LastModified)))
-                    cache.Remove(path);
-                else
-                {
-                    if (cache.Count >= 12 && cached == null) cache.Clear();
-                    cache[path] = response;
-                }
+                cache.Store(path, response, sent, received);
                 return result;
             }
             catch (JsonException error)
